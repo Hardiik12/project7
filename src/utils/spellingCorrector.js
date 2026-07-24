@@ -19,11 +19,11 @@ export const CITIES_DATABASE = [
 
 /**
  * Compute the Levenshtein Distance between two strings.
- * Represents the minimum number of single-character edits (insertions, deletions, substitutions).
  */
 export function getLevenshteinDistance(a, b) {
-  const str1 = a.toLowerCase().trim();
-  const str2 = b.toLowerCase().trim();
+  if (!a || !b) return Infinity;
+  const str1 = String(a).toLowerCase().trim();
+  const str2 = String(b).toLowerCase().trim();
 
   const matrix = Array.from({ length: str1.length + 1 }, () =>
     Array(str2.length + 1).fill(0)
@@ -50,7 +50,7 @@ export function getLevenshteinDistance(a, b) {
  * Find closest city suggestion for a misspelled query.
  */
 export function findClosestCity(input) {
-  if (!input || input.trim().length < 2) return null;
+  if (!input || typeof input !== 'string' || input.trim().length < 2) return null;
   const cleanInput = input.trim().toLowerCase();
 
   let closestCity = null;
@@ -58,15 +58,11 @@ export function findClosestCity(input) {
 
   for (const city of CITIES_DATABASE) {
     const cityLower = city.toLowerCase();
-
-    // Exact match ignores case
     if (cityLower === cleanInput) {
       return null;
     }
 
     const distance = getLevenshteinDistance(cleanInput, cityLower);
-
-    // Max allowed distance depends on query length (e.g. 1 edit for short words, 3 for long)
     const maxAllowedDistance = cleanInput.length <= 4 ? 1 : cleanInput.length <= 7 ? 2 : 3;
 
     if (distance < minDistance && distance <= maxAllowedDistance) {
@@ -82,7 +78,7 @@ export function findClosestCity(input) {
  * Get autocomplete suggestions matching typed query.
  */
 export function getAutocompleteSuggestions(input, limit = 5) {
-  if (!input || input.trim().length < 1) return [];
+  if (!input || typeof input !== 'string' || input.trim().length < 1) return [];
   const cleanInput = input.trim().toLowerCase();
 
   const startsWithMatches = CITIES_DATABASE.filter((city) =>

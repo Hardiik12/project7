@@ -9,24 +9,32 @@ export default function ForecastCard({ forecastData, unit }) {
 
   forecastData.list.forEach((item) => {
     if (!item) return;
-    const dateStr = item.dt_txt ? item.dt_txt.split(' ')[0] : (item.dt ? new Date(item.dt * 1000).toISOString().split('T')[0] : 'Unknown');
+    const dateStr = item.dt_txt
+      ? item.dt_txt.split(' ')[0]
+      : item.dt
+      ? new Date(item.dt * 1000).toISOString().split('T')[0]
+      : 'Unknown';
+
     if (!map.has(dateStr)) {
       map.set(dateStr, []);
     }
     map.get(dateStr).push(item);
   });
 
-  map.forEach((items, dateStr) => {
-    if (dailyForecasts.length < 5 && items.length > 0) {
+  map.forEach((items) => {
+    if (dailyForecasts.length < 5 && Array.isArray(items) && items.length > 0) {
       const middayItem =
-        items.find((i) => i.dt_txt?.includes('12:00:00')) ||
+        items.find((i) => i && typeof i.dt_txt === 'string' && i.dt_txt.includes('12:00:00')) ||
         items[Math.floor(items.length / 2)] ||
         items[0];
+
+      if (!middayItem) return;
 
       let minTemp = Infinity;
       let maxTemp = -Infinity;
 
       items.forEach((i) => {
+        if (!i) return;
         const tempMin = i.main?.temp_min;
         const tempMax = i.main?.temp_max;
         if (tempMin != null && tempMin < minTemp) minTemp = tempMin;

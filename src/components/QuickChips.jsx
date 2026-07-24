@@ -3,6 +3,8 @@ import React from 'react';
 const POPULAR_CITIES = ['London', 'New York', 'Tokyo', 'Mumbai', 'Paris', 'Sydney'];
 
 export default function QuickChips({ onSelectCity, history = [], onClearHistory }) {
+  const safeHistory = Array.isArray(history) ? history.filter((item) => typeof item === 'string') : [];
+
   return (
     <div className="quick-chips-container">
       <div className="popular-chips">
@@ -16,7 +18,7 @@ export default function QuickChips({ onSelectCity, history = [], onClearHistory 
         </div>
       </div>
 
-      {history.length > 0 && (
+      {safeHistory.length > 0 && (
         <div className="history-chips">
           <div className="history-header">
             <span className="chips-label">Recent Searches:</span>
@@ -25,7 +27,7 @@ export default function QuickChips({ onSelectCity, history = [], onClearHistory 
             </button>
           </div>
           <div className="chips-wrapper">
-            {history.map((c) => (
+            {safeHistory.map((c) => (
               <button
                 key={c}
                 className="chip-btn history-chip"

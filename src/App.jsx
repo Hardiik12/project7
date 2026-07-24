@@ -27,7 +27,9 @@ export default function App() {
   const [history, setHistory] = useState(() => {
     try {
       const saved = localStorage.getItem('skypulse_search_history');
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
     } catch {
       return [];
     }
@@ -36,13 +38,18 @@ export default function App() {
   const searchBoxRef = useRef(null);
 
   const saveToHistory = (cityName) => {
-    if (!cityName) return;
+    if (!cityName || typeof cityName !== 'string') return;
     setHistory((prev) => {
-      const filtered = prev.filter(
-        (item) => item.toLowerCase() !== cityName.toLowerCase()
+      const currentList = Array.isArray(prev) ? prev : [];
+      const filtered = currentList.filter(
+        (item) => typeof item === 'string' && item.toLowerCase() !== cityName.toLowerCase()
       );
       const updated = [cityName, ...filtered].slice(0, 5);
-      localStorage.setItem('skypulse_search_history', JSON.stringify(updated));
+      try {
+        localStorage.setItem('skypulse_search_history', JSON.stringify(updated));
+      } catch (e) {
+        console.warn('Could not save history to localStorage:', e);
+      }
       return updated;
     });
   };
