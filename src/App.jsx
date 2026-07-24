@@ -1,71 +1,271 @@
-import React from 'react'
-import './App.css'
-const API_KEY = 'f852286002fc6f6bfe18cf89a357df5e'
+import React, { useState, useEffect, useCallback } from 'react';
+import './App.css';
+import WeatherDetails from './components/WeatherDetails';
+import ForecastCard from './components/ForecastCard';
+import QuickChips from './components/QuickChips';
+
+const API_KEY = import.meta.env.VITE_OPENWEATHER_API_KEY || 'f852286002fc6f6bfe18cf89a357df5e';
 
 export default function App() {
-  const [city, setCity] = React.useState('')
-  const [weather, setWeather] = React.useState(null);
-  const [error, setError] = React.useState("");
+  const [city, setCity] = useState('');
+  const [activeQuery, setActiveQuery] = useState('London');
+  const [weather, setWeather] = useState(null);
+  const [forecast, setForecast] = useState(null);
+  const [unit, setUnit] = useState('metric'); // 'metric' (°C) or 'imperial' (°F)
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [history, setHistory] = useState(() => {
+    try {
+      const saved = localStorage.getItem('skypulse_search_history');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  
-  const getWeather = async () => {
-    if (!city) {
+  const saveToHistory = (cityName) => {
+    if (!cityName) return;
+    setHistory((prev) => {
+      const filtered = prev.filter((item) => item.toLowerCase() !== cityName.toLowerCase());
+      const updated = [cityName, ...filtered].slice(0, 5);
+      localStorage.setItem('skypulse_search_history', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const clearHistory = () => {
+    setHistory([]);
+    localStorage.removeItem('skypulse_search_history');
+  };
+
+  const fetchWeatherData = useCallback(async (query, currentUnit, isCoords = false) => {
+    setLoading(true);
+    setError('');
+
+    try {
+      let weatherUrl = '';
+      let forecastUrl = '';
+
+      if (isCoords) {
+        const { lat, lon } = query;
+        weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
+        forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
+      } else {
+        weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(query)}&appid=${API_KEY}&units=${currentUnit}`;
+        forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(query)}&appid=${API_KEY}&units=${currentUnit}`;
+      }
+
+      const [weatherRes, forecastRes] = await Promise.all([
+        fetch(weatherUrl),
+        fetch(forecastUrl),
+      ]);
+
+      if (!weatherRes.ok) {
+        if (weatherRes.status === 404) {
+          throw new Error('City not found. Please check spelling and try again.');
+        }
+        throw new Error('Failed to fetch weather data.');
+      }
+
+      const weatherData = await weatherRes.json();
+      const forecastData = forecastRes.ok ? await forecastRes.json() : null;
+
+      setWeather(weatherData);
+      setForecast(forecastData);
+      setActiveQuery(weatherData.name);
+      saveToHistory(weatherData.name);
+    } catch (err) {
+      setError(err.message || 'An error occurred while fetching weather.');
+      setWeather(null);
+      setForecast(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUnit]);
+
+  // Initial load
+  useEffect(() => {
+    fetchWeatherData('London', unit);
+  }, []);
+
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    if (!city.trim()) {
       setError('Please enter a city name');
       return;
     }
-    try {
-      setError('');
-      const response = await fetch(
-        `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`
-      );
-      if (!response.ok) {
-        throw new Error('City not found');
-      }
-      const data = await response.json();
-      setWeather(data);
+    fetchWeatherData(city.trim(), unit);
+    setCity('');
+  };
 
-    } catch (err) {
-      setError(err.message);
-      setWeather(null);
+  const handleSelectCity = (selectedCity) => {
+    setCity('');
+    fetchWeatherData(selectedCity, unit);
+  };
+
+  const handleUnitToggle = (newUnit) => {
+    if (newUnit === unit) return;
+    setUnit(newUnit);
+    if (activeQuery) {
+      fetchWeatherData(activeQuery, newUnit);
     }
   };
+
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      setError('Geolocation is not supported by your browser.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const coords = {
+          lat: position.coords.latitude,
+          lon: position.coords.longitude,
+        };
+        fetchWeatherData(coords, unit, true);
+      },
+      (err) => {
+        setLoading(false);
+        setError('Location permission denied or unavailable.');
+      }
+    );
+  };
+
+  const weatherCondition = weather?.weather[0]?.main?.toLowerCase() || 'default';
+
   return (
-    <div className='app'>
-      <div className='header'>
-        <h1>Wheather App 🌤️⚡️</h1>
-      </div>
-      <div className='section'>
-        <h2>Check the Weather of Your City</h2>
-      </div>
-      <div className='search'>
-        <input
-          type='text'
-          placeholder='Enter city name'
-          value={city}
-          onChange={(e) => setCity(e.target.value)} required 
+    <div className={`app condition-${weatherCondition}`}>
+      <div className="container">
+        {/* HEADER */}
+        <header className="header">
+          <div className="logo-area">
+            <h1>SkyPulse 🌤️</h1>
+            <p className="subtitle">Real-Time Weather & 5-Day Forecast Dashboard</p>
+          </div>
+
+          <div className="controls-area">
+            {/* UNIT TOGGLE */}
+            <div className="unit-toggle">
+              <button
+                className={`unit-btn ${unit === 'metric' ? 'active' : ''}`}
+                onClick={() => handleUnitToggle('metric')}
+              >
+                °C
+              </button>
+              <button
+                className={`unit-btn ${unit === 'imperial' ? 'active' : ''}`}
+                onClick={() => handleUnitToggle('imperial')}
+              >
+                °F
+              </button>
+            </div>
+
+            {/* GEOLOCATION BUTTON */}
+            <button
+              className="location-btn"
+              onClick={handleUseLocation}
+              title="Use Current Location"
+            >
+              📍 Nearby
+            </button>
+          </div>
+        </header>
+
+        {/* SEARCH FORM */}
+        <form className="search-form" onSubmit={handleSearchSubmit}>
+          <input
+            type="text"
+            placeholder="Search city (e.g. Tokyo, London, Paris)..."
+            value={city}
+            onChange={(e) => setCity(e.target.value)}
+          />
+          <button type="submit" className="search-btn">
+            Search
+          </button>
+        </form>
+
+        {/* QUICK CITY CHIPS & HISTORY */}
+        <QuickChips
+          onSelectCity={handleSelectCity}
+          history={history}
+          onClearHistory={clearHistory}
         />
-        <button type='submit' placeholder='Submit' onClick={getWeather}>Get Weather</button>
-      </div>
-      {error && <p className='error'>{error}</p>}
-      <div className={`weather-card ${weather?.weather[0].main.toLowerCase()}`}>
-        {weather && (
-          <div>
-            <h3>Weather in {weather.name}, {weather.sys.country}</h3>
-            <p>Temperature: {weather.main.temp} °C</p>
-            <p>Humidity: {weather.main.humidity} %</p>
-            <p>Condition: {weather.weather[0].description}</p>
-            <p>Wind Speed: {weather.wind.speed} m/s</p>
-            <p>Pressure: {weather.main.pressure} hPa</p>
-            <p>Visibility: {weather.visibility} meters</p>
-            <p>Sunrise: {new Date(weather.sys.sunrise * 1000).toLocaleTimeString()}</p>
-            <p>Sunset: {new Date(weather.sys.sunset * 1000).toLocaleTimeString()}</p>
+
+        {/* ERROR NOTIFICATION */}
+        {error && <div className="error-badge">⚠️ {error}</div>}
+
+        {/* LOADING SKELETON / SPINNER */}
+        {loading && (
+          <div className="loading-card">
+            <div className="spinner"></div>
+            <p>Fetching real-time meteorological data...</p>
           </div>
         )}
-        </div>
-        <div className='footer'>
-        <p>© 2026 Weather App. All rights reserved. -@Hardiik</p>
+
+        {/* MAIN WEATHER CONTENT */}
+        {!loading && weather && (
+          <main className="main-content">
+            {/* CURRENT WEATHER CARD */}
+            <section className="current-card">
+              <div className="current-header">
+                <h2>
+                  {weather.name}, {weather.sys.country}
+                </h2>
+                <span className="weather-tag">
+                  {weather.weather[0].description}
+                </span>
+              </div>
+
+              <div className="temp-hero">
+                <img
+                  src={`https://openweathermap.org/img/wn/${weather.weather[0].icon}@4x.png`}
+                  alt={weather.weather[0].description}
+                  className="weather-hero-icon"
+                />
+                <div className="temp-display">
+                  <span className="big-temp">
+                    {Math.round(weather.main.temp)}
+                    <span className="temp-symbol">
+                      {unit === 'metric' ? '°C' : '°F'}
+                    </span>
+                  </span>
+                  <div className="min-max">
+                    <span>H: {Math.round(weather.main.temp_max)}°</span>
+                    <span>L: {Math.round(weather.main.temp_min)}°</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* DETAILED METRICS GRID */}
+              <WeatherDetails weather={weather} unit={unit} />
+            </section>
+
+            {/* 5-DAY FORECAST SECTION */}
+            {forecast && <ForecastCard forecastData={forecast} unit={unit} />}
+          </main>
+        )}
+
+        {/* FOOTER */}
+        <footer className="footer">
+          <p>
+            Powered by <strong>OpenWeatherMap API</strong> | Engineered with <strong>React 19</strong> & <strong>Vite</strong>
+          </p>
+          <p className="copyright">
+            © {new Date().getFullYear()} SkyPulse Weather. Created by{' '}
+            <a
+              href="https://github.com/Hardiik12"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Hardiik
+            </a>
+          </p>
+        </footer>
       </div>
     </div>
-  )
+  );
 }
-

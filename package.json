@@ -1,9 +1,10 @@
 {
-  "name": "project7",
+  "name": "skypulse-weather-dashboard",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
+  "description": "SkyPulse - Modern Real-Time Weather & 5-Day Forecast Dashboard built with React 19 and Vite.",
   "type": "module",
-  "homepage": "https://github.com/Hardiik12/project7.git",
+  "homepage": "https://hardiik12.github.io/WeatherApp/",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
