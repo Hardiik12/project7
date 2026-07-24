@@ -1,55 +1,63 @@
 import React from 'react';
 
 export default function ForecastCard({ forecastData, unit }) {
-  if (!forecastData || !forecastData.list) return null;
+  if (!forecastData || !Array.isArray(forecastData.list)) return null;
 
-  // Group 3-hour forecast entries by calendar day (YYYY-MM-DD)
+  const tempUnitLabel = unit === 'metric' ? '°C' : '°F';
   const dailyForecasts = [];
   const map = new Map();
 
   forecastData.list.forEach((item) => {
-    const dateStr = item.dt_txt.split(' ')[0];
+    if (!item) return;
+    const dateStr = item.dt_txt ? item.dt_txt.split(' ')[0] : (item.dt ? new Date(item.dt * 1000).toISOString().split('T')[0] : 'Unknown');
     if (!map.has(dateStr)) {
       map.set(dateStr, []);
     }
     map.get(dateStr).push(item);
   });
 
-  // Extract representative entry for up to 5 days (excluding today if preferred, or starting tomorrow)
-  const tempUnitLabel = unit === 'metric' ? '°C' : '°F';
-
   map.forEach((items, dateStr) => {
-    if (dailyForecasts.length < 5) {
-      // Pick midday forecast item (12:00) or middle item
+    if (dailyForecasts.length < 5 && items.length > 0) {
       const middayItem =
-        items.find((i) => i.dt_txt.includes('12:00:00')) ||
-        items[Math.floor(items.length / 2)];
+        items.find((i) => i.dt_txt?.includes('12:00:00')) ||
+        items[Math.floor(items.length / 2)] ||
+        items[0];
 
-      // Calculate min and max for the day
       let minTemp = Infinity;
       let maxTemp = -Infinity;
+
       items.forEach((i) => {
-        if (i.main.temp_min < minTemp) minTemp = i.main.temp_min;
-        if (i.main.temp_max > maxTemp) maxTemp = i.main.temp_max;
+        const tempMin = i.main?.temp_min;
+        const tempMax = i.main?.temp_max;
+        if (tempMin != null && tempMin < minTemp) minTemp = tempMin;
+        if (tempMax != null && tempMax > maxTemp) maxTemp = tempMax;
       });
 
-      const dateObj = new Date(middayItem.dt * 1000);
+      if (minTemp === Infinity) minTemp = middayItem.main?.temp ?? 0;
+      if (maxTemp === -Infinity) maxTemp = middayItem.main?.temp ?? 0;
+
+      const dateObj = middayItem.dt ? new Date(middayItem.dt * 1000) : new Date();
       const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
       const monthDay = dateObj.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
       });
 
+      const icon = middayItem.weather?.[0]?.icon || '01d';
+      const description = middayItem.weather?.[0]?.description || 'Clear';
+
       dailyForecasts.push({
         dayName,
         monthDay,
-        icon: middayItem.weather[0].icon,
-        description: middayItem.weather[0].description,
+        icon,
+        description,
         minTemp: Math.round(minTemp),
         maxTemp: Math.round(maxTemp),
       });
     }
   });
+
+  if (dailyForecasts.length === 0) return null;
 
   return (
     <div className="forecast-section">

@@ -308,29 +308,29 @@ export default function App() {
             <section className="current-card">
               <div className="current-header">
                 <h2>
-                  {weather.name}, {weather.sys.country}
+                  {weather.name}{weather.sys?.country ? `, ${weather.sys.country}` : ''}
                 </h2>
                 <span className="weather-tag">
-                  {weather.weather[0].description}
+                  {weather.weather?.[0]?.description ?? 'Clear'}
                 </span>
               </div>
 
               <div className="temp-hero">
                 <img
-                  src={`https://openweathermap.org/img/wn/${weather.weather[0].icon}@4x.png`}
-                  alt={weather.weather[0].description}
+                  src={`https://openweathermap.org/img/wn/${weather.weather?.[0]?.icon || '01d'}@4x.png`}
+                  alt={weather.weather?.[0]?.description ?? 'Weather Icon'}
                   className="weather-hero-icon"
                 />
                 <div className="temp-display">
                   <span className="big-temp">
-                    {Math.round(weather.main.temp)}
+                    {weather.main?.temp != null ? Math.round(weather.main.temp) : 0}
                     <span className="temp-symbol">
                       {unit === 'metric' ? '°C' : '°F'}
                     </span>
                   </span>
                   <div className="min-max">
-                    <span>H: {Math.round(weather.main.temp_max)}°</span>
-                    <span>L: {Math.round(weather.main.temp_min)}°</span>
+                    <span>H: {weather.main?.temp_max != null ? Math.round(weather.main.temp_max) : 0}°</span>
+                    <span>L: {weather.main?.temp_min != null ? Math.round(weather.main.temp_min) : 0}°</span>
                   </div>
                 </div>
               </div>
