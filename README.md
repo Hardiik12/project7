@@ -14,6 +14,7 @@
 ## 🌟 Key Features
 
 * 🌡️ **Real-Time Weather Metrics:** Instant retrieval of current temperature, feels-like index, humidity, wind speed, pressure, visibility, cloud coverage, and local sunrise/sunset times.
+* 🔤 **Smart Spelling Corrector & Autocomplete:** Integrated **Levenshtein Distance fuzzy-matching algorithm** to detect misspelled city searches (e.g., `londn` -> `Did you mean London?`) with 1-click correction and real-time autocomplete suggestions.
 * 📅 **5-Day Extended Forecast:** Visual daily weather breakdown featuring high/low temperature ranges, condition descriptions, and official weather condition icons.
 * 📍 **Geolocation Detection:** One-click location auto-detection powered by HTML5 `navigator.geolocation` for instant nearby weather metrics.
 * 🔄 **Seamless Unit Conversion (°C / °F):** Instant toggle between Metric (°C, m/s) and Imperial (°F, mph) measurement units with real-time API re-fetching.
@@ -114,6 +115,7 @@ If you are showcasing **SkyPulse** on your resume or portfolio, here are tailore
 
 > * **SkyPulse Weather Dashboard (React 19, Vite, JavaScript, OpenWeather API)**
 >   * Engineered a responsive real-time weather dashboard using **React 19** and **Vite**, processing meteorological data for 200,000+ cities with sub-second API responses.
+>   * Implemented a custom **Levenshtein Distance spelling corrector** and auto-suggestion engine to handle misspelled queries with 1-click "Did you mean?" corrections.
 >   * Integrated **HTML5 Geolocation API** and OpenWeather REST endpoints (`/weather` & `/forecast`) to deliver location-aware metrics and 5-day daily forecasts.
 >   * Designed a dynamic **Glassmorphic UI design system** with CSS3 `backdrop-filter` and state-driven color gradients that adapt based on active weather conditions.
 >   * Implemented persistent state management using React Hooks and **localStorage** to store recent search history and unit preferences (°C / °F).

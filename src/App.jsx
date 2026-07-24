@@ -1,13 +1,23 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
 import WeatherDetails from './components/WeatherDetails';
 import ForecastCard from './components/ForecastCard';
 import QuickChips from './components/QuickChips';
+import {
+  findClosestCity,
+  getAutocompleteSuggestions,
+} from './utils/spellingCorrector';
 
-const API_KEY = import.meta.env.VITE_OPENWEATHER_API_KEY || 'f852286002fc6f6bfe18cf89a357df5e';
+const API_KEY =
+  import.meta.env.VITE_OPENWEATHER_API_KEY ||
+  'f852286002fc6f6bfe18cf89a357df5e';
 
 export default function App() {
   const [city, setCity] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [spellingSuggestion, setSpellingSuggestion] = useState(null);
+
   const [activeQuery, setActiveQuery] = useState('London');
   const [weather, setWeather] = useState(null);
   const [forecast, setForecast] = useState(null);
@@ -23,10 +33,14 @@ export default function App() {
     }
   });
 
+  const searchBoxRef = useRef(null);
+
   const saveToHistory = (cityName) => {
     if (!cityName) return;
     setHistory((prev) => {
-      const filtered = prev.filter((item) => item.toLowerCase() !== cityName.toLowerCase());
+      const filtered = prev.filter(
+        (item) => item.toLowerCase() !== cityName.toLowerCase()
+      );
       const updated = [cityName, ...filtered].slice(0, 5);
       localStorage.setItem('skypulse_search_history', JSON.stringify(updated));
       return updated;
@@ -38,58 +52,88 @@ export default function App() {
     localStorage.removeItem('skypulse_search_history');
   };
 
-  const fetchWeatherData = useCallback(async (query, currentUnit, isCoords = false) => {
-    setLoading(true);
-    setError('');
+  const fetchWeatherData = useCallback(
+    async (query, currentUnit, isCoords = false) => {
+      setLoading(true);
+      setError('');
+      setSpellingSuggestion(null);
 
-    try {
-      let weatherUrl = '';
-      let forecastUrl = '';
+      try {
+        let weatherUrl = '';
+        let forecastUrl = '';
 
-      if (isCoords) {
-        const { lat, lon } = query;
-        weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
-        forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
-      } else {
-        weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(query)}&appid=${API_KEY}&units=${currentUnit}`;
-        forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(query)}&appid=${API_KEY}&units=${currentUnit}`;
-      }
-
-      const [weatherRes, forecastRes] = await Promise.all([
-        fetch(weatherUrl),
-        fetch(forecastUrl),
-      ]);
-
-      if (!weatherRes.ok) {
-        if (weatherRes.status === 404) {
-          throw new Error('City not found. Please check spelling and try again.');
+        if (isCoords) {
+          const { lat, lon } = query;
+          weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
+          forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
+        } else {
+          weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(
+            query
+          )}&appid=${API_KEY}&units=${currentUnit}`;
+          forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(
+            query
+          )}&appid=${API_KEY}&units=${currentUnit}`;
         }
-        throw new Error('Failed to fetch weather data.');
+
+        const [weatherRes, forecastRes] = await Promise.all([
+          fetch(weatherUrl),
+          fetch(forecastUrl),
+        ]);
+
+        if (!weatherRes.ok) {
+          if (weatherRes.status === 404) {
+            // Run spelling corrector to check if a close city match exists
+            if (typeof query === 'string') {
+              const closest = findClosestCity(query);
+              if (closest) {
+                setSpellingSuggestion(closest);
+              }
+            }
+            throw new Error(`City "${query}" not found.`);
+          }
+          throw new Error('Failed to fetch weather data.');
+        }
+
+        const weatherData = await weatherRes.json();
+        const forecastData = forecastRes.ok ? await forecastRes.json() : null;
+
+        setWeather(weatherData);
+        setForecast(forecastData);
+        setActiveQuery(weatherData.name);
+        saveToHistory(weatherData.name);
+      } catch (err) {
+        setError(err.message || 'An error occurred while fetching weather.');
+        setWeather(null);
+        setForecast(null);
+      } finally {
+        setLoading(false);
       }
-
-      const weatherData = await weatherRes.json();
-      const forecastData = forecastRes.ok ? await forecastRes.json() : null;
-
-      setWeather(weatherData);
-      setForecast(forecastData);
-      setActiveQuery(weatherData.name);
-      saveToHistory(weatherData.name);
-    } catch (err) {
-      setError(err.message || 'An error occurred while fetching weather.');
-      setWeather(null);
-      setForecast(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [currentUnit]);
+    },
+    [currentUnit]
+  );
 
   // Initial load
   useEffect(() => {
     fetchWeatherData('London', unit);
   }, []);
 
+  // Handle typing in input with live autocomplete suggestions
+  const handleInputChange = (e) => {
+    const val = e.target.value;
+    setCity(val);
+    if (val.trim().length > 0) {
+      const matches = getAutocompleteSuggestions(val);
+      setSuggestions(matches);
+      setShowDropdown(matches.length > 0);
+    } else {
+      setSuggestions([]);
+      setShowDropdown(false);
+    }
+  };
+
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    setShowDropdown(false);
     if (!city.trim()) {
       setError('Please enter a city name');
       return;
@@ -100,6 +144,8 @@ export default function App() {
 
   const handleSelectCity = (selectedCity) => {
     setCity('');
+    setSuggestions([]);
+    setShowDropdown(false);
     fetchWeatherData(selectedCity, unit);
   };
 
@@ -128,14 +174,26 @@ export default function App() {
         };
         fetchWeatherData(coords, unit, true);
       },
-      (err) => {
+      () => {
         setLoading(false);
         setError('Location permission denied or unavailable.');
       }
     );
   };
 
-  const weatherCondition = weather?.weather[0]?.main?.toLowerCase() || 'default';
+  // Close autocomplete dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(event.target)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const weatherCondition =
+    weather?.weather[0]?.main?.toLowerCase() || 'default';
 
   return (
     <div className={`app condition-${weatherCondition}`}>
@@ -144,7 +202,9 @@ export default function App() {
         <header className="header">
           <div className="logo-area">
             <h1>SkyPulse 🌤️</h1>
-            <p className="subtitle">Real-Time Weather & 5-Day Forecast Dashboard</p>
+            <p className="subtitle">
+              Real-Time Weather & 5-Day Forecast Dashboard
+            </p>
           </div>
 
           <div className="controls-area">
@@ -175,18 +235,38 @@ export default function App() {
           </div>
         </header>
 
-        {/* SEARCH FORM */}
-        <form className="search-form" onSubmit={handleSearchSubmit}>
-          <input
-            type="text"
-            placeholder="Search city (e.g. Tokyo, London, Paris)..."
-            value={city}
-            onChange={(e) => setCity(e.target.value)}
-          />
-          <button type="submit" className="search-btn">
-            Search
-          </button>
-        </form>
+        {/* SEARCH FORM WITH AUTOCOMPLETE */}
+        <div className="search-container" ref={searchBoxRef}>
+          <form className="search-form" onSubmit={handleSearchSubmit}>
+            <input
+              type="text"
+              placeholder="Search city (e.g. Tokyo, London, Paris)..."
+              value={city}
+              onChange={handleInputChange}
+              onFocus={() => {
+                if (suggestions.length > 0) setShowDropdown(true);
+              }}
+            />
+            <button type="submit" className="search-btn">
+              Search
+            </button>
+          </form>
+
+          {/* AUTOCOMPLETE DROPDOWN */}
+          {showDropdown && suggestions.length > 0 && (
+            <ul className="autocomplete-dropdown">
+              {suggestions.map((item, index) => (
+                <li
+                  key={index}
+                  onClick={() => handleSelectCity(item)}
+                  className="autocomplete-item"
+                >
+                  📍 {item}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         {/* QUICK CITY CHIPS & HISTORY */}
         <QuickChips
@@ -195,8 +275,23 @@ export default function App() {
           onClearHistory={clearHistory}
         />
 
-        {/* ERROR NOTIFICATION */}
-        {error && <div className="error-badge">⚠️ {error}</div>}
+        {/* ERROR NOTIFICATION & SPELLING CORRECTION BANNER */}
+        {error && (
+          <div className="error-badge">
+            <p>⚠️ {error}</p>
+            {spellingSuggestion && (
+              <div className="spelling-suggestion-banner">
+                <span>Did you mean <strong>{spellingSuggestion}</strong>?</span>
+                <button
+                  className="suggestion-btn"
+                  onClick={() => handleSelectCity(spellingSuggestion)}
+                >
+                  Search {spellingSuggestion}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* LOADING SKELETON / SPINNER */}
         {loading && (
@@ -252,7 +347,8 @@ export default function App() {
         {/* FOOTER */}
         <footer className="footer">
           <p>
-            Powered by <strong>OpenWeatherMap API</strong> | Engineered with <strong>React 19</strong> & <strong>Vite</strong>
+            Powered by <strong>OpenWeatherMap API</strong> | Engineered with{' '}
+            <strong>React 19</strong> & <strong>Vite</strong>
           </p>
           <p className="copyright">
             © {new Date().getFullYear()} SkyPulse Weather. Created by{' '}
