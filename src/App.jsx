@@ -60,7 +60,8 @@ export default function App() {
   };
 
   const fetchWeatherData = useCallback(
-    async (query, currentUnit, isCoords = false) => {
+    async (query, targetUnit, isCoords = false) => {
+      const selectedUnit = targetUnit || unit || 'metric';
       setLoading(true);
       setError('');
       setSpellingSuggestion(null);
@@ -71,15 +72,15 @@ export default function App() {
 
         if (isCoords) {
           const { lat, lon } = query;
-          weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
-          forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${currentUnit}`;
+          weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${selectedUnit}`;
+          forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?lat=${lat}&lon=${lon}&appid=${API_KEY}&units=${selectedUnit}`;
         } else {
           weatherUrl = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(
             query
-          )}&appid=${API_KEY}&units=${currentUnit}`;
+          )}&appid=${API_KEY}&units=${selectedUnit}`;
           forecastUrl = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(
             query
-          )}&appid=${API_KEY}&units=${currentUnit}`;
+          )}&appid=${API_KEY}&units=${selectedUnit}`;
         }
 
         const [weatherRes, forecastRes] = await Promise.all([
@@ -116,7 +117,7 @@ export default function App() {
         setLoading(false);
       }
     },
-    [currentUnit]
+    [unit]
   );
 
   // Initial load
