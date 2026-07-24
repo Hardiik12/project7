@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import './App.css';
-import WeatherDetails from './components/WeatherDetails';
+import HourlyTimeline from './components/HourlyTimeline';
+import GoogleMetricsGrid from './components/GoogleMetricsGrid';
 import ForecastCard from './components/ForecastCard';
 import QuickChips from './components/QuickChips';
 import {
@@ -22,8 +23,10 @@ export default function App() {
   const [weather, setWeather] = useState(null);
   const [forecast, setForecast] = useState(null);
   const [unit, setUnit] = useState('metric'); // 'metric' (°C) or 'imperial' (°F)
+  const [activeTab, setActiveTab] = useState('temperature'); // 'temperature' | 'precipitation' | 'wind' | 'humidity'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
   const [history, setHistory] = useState(() => {
     try {
       const saved = localStorage.getItem('skypulse_search_history');
@@ -56,7 +59,11 @@ export default function App() {
 
   const clearHistory = () => {
     setHistory([]);
-    localStorage.removeItem('skypulse_search_history');
+    try {
+      localStorage.removeItem('skypulse_search_history');
+    } catch {
+      // ignore
+    }
   };
 
   const fetchWeatherData = useCallback(
@@ -90,14 +97,13 @@ export default function App() {
 
         if (!weatherRes.ok) {
           if (weatherRes.status === 404) {
-            // Run spelling corrector to check if a close city match exists
             if (typeof query === 'string') {
               const closest = findClosestCity(query);
               if (closest) {
                 setSpellingSuggestion(closest);
               }
             }
-            throw new Error(`City "${query}" not found.`);
+            throw new Error(`City "${typeof query === 'string' ? query : 'location'}" not found.`);
           }
           throw new Error('Failed to fetch weather data.');
         }
@@ -107,8 +113,10 @@ export default function App() {
 
         setWeather(weatherData);
         setForecast(forecastData);
-        setActiveQuery(weatherData.name);
-        saveToHistory(weatherData.name);
+        if (weatherData.name) {
+          setActiveQuery(weatherData.name);
+          saveToHistory(weatherData.name);
+        }
       } catch (err) {
         setError(err.message || 'An error occurred while fetching weather.');
         setWeather(null);
@@ -201,18 +209,16 @@ export default function App() {
   }, []);
 
   const weatherCondition =
-    weather?.weather[0]?.main?.toLowerCase() || 'default';
+    weather?.weather?.[0]?.main?.toLowerCase() || 'default';
 
   return (
     <div className={`app condition-${weatherCondition}`}>
-      <div className="container">
+      <div className="container google-weather-layout">
         {/* HEADER */}
         <header className="header">
           <div className="logo-area">
-            <h1>SkyPulse 🌤️</h1>
-            <p className="subtitle">
-              Real-Time Weather & 5-Day Forecast Dashboard
-            </p>
+            <h1>SkyPulse Weather 🌤️</h1>
+            <p className="subtitle">Interactive Real-Time & Hourly Weather Dashboard</p>
           </div>
 
           <div className="controls-area">
@@ -301,53 +307,92 @@ export default function App() {
           </div>
         )}
 
-        {/* LOADING SKELETON / SPINNER */}
+        {/* LOADING SPINNER */}
         {loading && (
           <div className="loading-card">
             <div className="spinner"></div>
-            <p>Fetching real-time meteorological data...</p>
+            <p>Loading weather insights...</p>
           </div>
         )}
 
-        {/* MAIN WEATHER CONTENT */}
+        {/* MAIN GOOGLE WEATHER DASHBOARD CONTENT */}
         {!loading && weather && (
           <main className="main-content">
-            {/* CURRENT WEATHER CARD */}
-            <section className="current-card">
-              <div className="current-header">
-                <h2>
-                  {weather.name}{weather.sys?.country ? `, ${weather.sys.country}` : ''}
-                </h2>
-                <span className="weather-tag">
-                  {weather.weather?.[0]?.description ?? 'Clear'}
-                </span>
-              </div>
-
-              <div className="temp-hero">
-                <img
-                  src={`https://openweathermap.org/img/wn/${weather.weather?.[0]?.icon || '01d'}@4x.png`}
-                  alt={weather.weather?.[0]?.description ?? 'Weather Icon'}
-                  className="weather-hero-icon"
-                />
-                <div className="temp-display">
-                  <span className="big-temp">
-                    {weather.main?.temp != null ? Math.round(weather.main.temp) : 0}
-                    <span className="temp-symbol">
-                      {unit === 'metric' ? '°C' : '°F'}
-                    </span>
-                  </span>
-                  <div className="min-max">
-                    <span>H: {weather.main?.temp_max != null ? Math.round(weather.main.temp_max) : 0}°</span>
-                    <span>L: {weather.main?.temp_min != null ? Math.round(weather.main.temp_min) : 0}°</span>
-                  </div>
+            {/* HERO WEATHER CARD */}
+            <section className="google-hero-card">
+              <div className="hero-top-info">
+                <div>
+                  <h2 className="location-name">
+                    {weather.name}{weather.sys?.country ? `, ${weather.sys.country}` : ''}
+                  </h2>
+                  <p className="condition-text">
+                    {weather.weather?.[0]?.description ?? 'Clear'}
+                  </p>
+                </div>
+                <div className="hero-high-low">
+                  <span>H: {weather.main?.temp_max != null ? Math.round(weather.main.temp_max) : 0}°</span>
+                  <span>L: {weather.main?.temp_min != null ? Math.round(weather.main.temp_min) : 0}°</span>
                 </div>
               </div>
 
-              {/* DETAILED METRICS GRID */}
-              <WeatherDetails weather={weather} unit={unit} />
+              <div className="hero-temp-row">
+                <img
+                  src={`https://openweathermap.org/img/wn/${weather.weather?.[0]?.icon || '01d'}@4x.png`}
+                  alt={weather.weather?.[0]?.description ?? 'Weather Icon'}
+                  className="hero-weather-icon"
+                />
+                <div className="hero-temp-wrapper">
+                  <span className="hero-temp-number">
+                    {weather.main?.temp != null ? Math.round(weather.main.temp) : 0}
+                  </span>
+                  <span className="hero-temp-unit">
+                    {unit === 'metric' ? '°C' : '°F'}
+                  </span>
+                </div>
+              </div>
+
+              {/* GOOGLE WEATHER INTERACTIVE METRIC TABS */}
+              <div className="google-tabs-bar">
+                <button
+                  className={`tab-btn ${activeTab === 'temperature' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('temperature')}
+                >
+                  🌡️ Temperature
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === 'precipitation' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('precipitation')}
+                >
+                  🌧️ Precipitation
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === 'wind' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('wind')}
+                >
+                  💨 Wind
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === 'humidity' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('humidity')}
+                >
+                  💧 Humidity
+                </button>
+              </div>
+
+              {/* HOURLY TIMELINE SLIDER */}
+              {forecast && (
+                <HourlyTimeline
+                  forecastData={forecast}
+                  activeTab={activeTab}
+                  unit={unit}
+                />
+              )}
             </section>
 
-            {/* 5-DAY FORECAST SECTION */}
+            {/* GOOGLE METRICS GRID (AQI / UV / Sun Arc / Wind / Dew Point) */}
+            <GoogleMetricsGrid weather={weather} unit={unit} />
+
+            {/* 5-DAY FORECAST WITH RANGE BARS */}
             {forecast && <ForecastCard forecastData={forecast} unit={unit} />}
           </main>
         )}
@@ -355,8 +400,7 @@ export default function App() {
         {/* FOOTER */}
         <footer className="footer">
           <p>
-            Powered by <strong>OpenWeatherMap API</strong> | Engineered with{' '}
-            <strong>React 19</strong> & <strong>Vite</strong>
+            Powered by <strong>OpenWeatherMap API</strong> | Designed in <strong>Google Weather</strong> style with <strong>React 19</strong>
           </p>
           <p className="copyright">
             © {new Date().getFullYear()} SkyPulse Weather. Created by{' '}
